@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>قفزة الرمش — لعبة تتفاعل مع رمش العين</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap');
+    :root {
+      --bg: #070b14;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --ok: #22c55e;
+      --bad: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: 'Cairo', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #142642, var(--bg) 68%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+    .app {
+      width: 100%;
+      max-width: 500px;
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .header h1 { margin: 0; font-size: 1.2rem; font-weight: 900; }
+    .header p { margin: 2px 0 0; font-size: 0.76rem; color: var(--muted); }
+    .score-pills { display: flex; gap: 6px; }
+    .pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .pill strong { color: var(--gold); }
+
+    .game-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 290px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #050a14;
+      margin-bottom: 12px;
+    }
+    #gameCanvas { width: 100%; height: 100%; display: block; }
+
+    .cam-pip {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: 96px;
+      height: 72px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid var(--accent);
+      background: #020617;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    }
+    .cam-pip video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .blink-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border: 4px solid var(--ok);
+      border-radius: 20px;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+    .blink-flash.active { opacity: 1; }
+
+    .overlay-msg {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      gap: 8px;
+    }
+    .overlay-msg.hidden { display: none; }
+    .overlay-msg h2 { margin: 0; font-size: 1.35rem; font-weight: 900; }
+    .overlay-msg p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+
+    .meter-box { margin-bottom: 12px; }
+    .meter-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .meter {
+      height: 9px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter > div {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 0.1s linear;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px;
+      font-size: 0.9rem;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-gold { background: linear-gradient(90deg, var(--gold), #f97316); color: #090d16; }
+    .btn-dark { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ok { background: rgba(34, 197, 94, 0.18); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.45); grid-column: 1 / -1; }
+
+    .status-line {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <h1>👁️‍🗨️ قفزة الرمش</h1>
+        <p>ارمش بعينك لتقفز الشخصية فوق العقبات</p>
+      </div>
+      <div class="score-pills">
+        <div class="pill">النقاط: <strong id="scoreEl">0</strong></div>
+        <div class="pill">الأعلى: <strong id="bestEl">0</strong></div>
+      </div>
+    </div>
+
+    <div class="game-canvas-wrap">
+      <canvas id="gameCanvas"></canvas>
+      <div class="cam-pip" title="معاينة الكاميرا المحلية">
+        <video id="camVideo" playsinline autoplay muted></video>
+      </div>
+      <div class="blink-flash" id="blinkFlash"></div>
+      <div class="overlay-msg" id="overlayMsg">
+        <h2 id="overlayTitle">جاهز للتحدي؟</h2>
+        <p id="overlayDesc">شغّل الكاميرا وارمش للقفز، أو اضغط "قفزة يدوية" للتجربة.</p>
+      </div>
+    </div>
+
+    <div class="meter-box">
+      <div class="meter-head">
+        <span id="camStateText">الكاميرا متوقفة</span>
+        <span id="diffText">حساسية الرمش: 0.0</span>
+      </div>
+      <div class="meter"><div id="diffBar"></div></div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn btn-gold" id="btnCam">📷 تشغيل الكاميرا</button>
+      <button type="button" class="btn btn-dark" id="btnCal" disabled>🎯 معايرة الرمش</button>
+      <button type="button" class="btn btn-ok" id="btnJump">⚡ قفزة يدوية / بدء الجولة (Space أو لمس)</button>
+    </div>
+
+    <div class="status-line">
+      تعمل الكاميرا محلياً داخل المتصفح (يتطلب HTTPS وإذن الكاميرا). لو لم تتوفر الكاميرا، يمكنك اللعب باللمس أو زر المسافة.
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const BEST_KEY = "blink_runner_best_v1";
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const video = document.getElementById("camVideo");
+      const blinkFlash = document.getElementById("blinkFlash");
+      const overlayMsg = document.getElementById("overlayMsg");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlayDesc = document.getElementById("overlayDesc");
+      const scoreEl = document.getElementById("scoreEl");
+      const bestEl = document.getElementById("bestEl");
+      const camStateText = document.getElementById("camStateText");
+      const diffText = document.getElementById("diffText");
+      const diffBar = document.getElementById("diffBar");
+      const btnCam = document.getElementById("btnCam");
+      const btnCal = document.getElementById("btnCal");
+      const btnJump = document.getElementById("btnJump");
+
+      const workCanvas = document.createElement("canvas");
+      workCanvas.width = 80;
+      workCanvas.height = 60;
+      const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+
+      let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+      bestEl.textContent = bestScore;
+
+      // حالة اللعبة
+      let gameState = "idle"; // "idle" | "playing" | "gameover"
+      let score = 0;
+      let speed = 4.2;
+      let spawnTimer = 0;
+      let obstacles = [];
+      let particles = [];
+      let player = { x: 74, y: 0, vy: 0, size: 34, grounded: true, blinkAnim: 0 };
+
+      // حالة الكاميرا والرمش
+      let stream = null;
+      let camRunning = false;
+      let prevFrame = null;
+      let baselineDiff = 9;
+      let blinkThreshold = 20;
+      let closedFrames = 0;
+      let wasClosed = false;
+      let lastBlinkTime = 0;
+      let audioCtx = null;
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(300, Math.floor(rect.width));
+        canvas.height = Math.max(200, Math.floor(rect.height));
+        if (player.grounded) {
+          player.y = canvas.height - 46 - player.size;
+        }
+      }
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+
+      function beep(freq, dur) {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx) audioCtx = new Ctx();
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.frequency.value = freq;
+          g.gain.value = 0.07;
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + dur);
+        } catch (_) {}
+      }
+
+      function spawnParticles(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+          particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 1.2) * 5,
+            life: 1,
+            color
+          });
+        }
+      }
+
+      function triggerJump(source) {
+        if (gameState !== "playing") {
+          startGame();
+          return;
+        }
+        if (player.grounded) {
+          player.vy = -12.8;
+          player.grounded = false;
+          player.blinkAnim = 10;
+          beep(source === "blink" ? 960 : 720, 0.07);
+          spawnParticles(player.x + player.size / 2, player.y + player.size, "#38bdf8");
+          if (source === "blink") {
+            blinkFlash.classList.add("active");
+            setTimeout(() => blinkFlash.classList.remove("active"), 160);
+          }
+        }
+      }
+
+      function startGame() {
+        resizeCanvas();
+        gameState = "playing";
+        score = 0;
+        speed = 4.4;
+        spawnTimer = 35;
+        obstacles = [];
+        particles = [];
+        player.y = canvas.height - 46 - player.size;
+        player.vy = 0;
+        player.grounded = true;
+        scoreEl.textContent = "0";
+        overlayMsg.classList.add("hidden");
+      }
+
+      function gameOver() {
+        gameState = "gameover";
+        beep(240, 0.22);
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem(BEST_KEY, String(bestScore));
+          bestEl.textContent = bestScore;
+        }
+        overlayTitle.textContent = "انتهت الجولة!";
+        overlayDesc.textContent = `جمعت ${score} نقطة — ارمش أو اضغط للبدء من جديد.`;
+        overlayMsg.classList.remove("hidden");
+      }
+
+      async function toggleCamera() {
+        if (camRunning) {
+          camRunning = false;
+          if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+          btnCam.textContent = "📷 تشغيل الكاميرا";
+          btnCal.disabled = true;
+          camStateText.textContent = "الكاميرا متوقفة";
+          return;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
+            audio: false
+          });
+          video.srcObject = stream;
+          await video.play();
+          camRunning = true;
+          btnCam.textContent = "⏹️ إيقاف الكاميرا";
+          btnCal.disabled = false;
+          camStateText.textContent = "🟢 الكاميرا تراقب الرمش";
+          if (gameState === "idle") startGame();
+        } catch (_) {
+          camStateText.textContent = "تعذر فتح الكاميرا — استخدم القفزة اليدوية";
+        }
+      }
+
+      function detectBlink() {
+        if (!camRunning || video.readyState < 2) return;
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        // منطقة العينين التقريبية
+        const sx = Math.floor(vw * 0.24);
+        const sy = Math.floor(vh * 0.22);
+        const sw = Math.floor(vw * 0.52);
+        const sh = Math.floor(vh * 0.28);
+
+        workCtx.drawImage(video, sx, sy, sw, sh, 0, 0, workCanvas.width, workCanvas.height);
+        const data = workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height).data;
+
+        let diff = 0;
+        if (prevFrame) {
+          let sum = 0;
+          const total = data.length / 4;
+          for (let i = 0; i < data.length; i += 4) {
+            const a = (data[i] + data[i + 1] + data[i + 2]) / 3;
+            const b = (prevFrame[i] + prevFrame[i + 1] + prevFrame[i + 2]) / 3;
+            sum += Math.abs(a - b);
+          }
+          diff = sum / total;
+        }
+        prevFrame = new Uint8ClampedArray(data);
+        baselineDiff = baselineDiff * 0.95 + diff * 0.05;
+
+        diffText.textContent = `حساسية الرمش: ${diff.toFixed(1)} / ${blinkThreshold.toFixed(0)}`;
+        diffBar.style.width = Math.min(100, Math.round((diff / Math.max(1, blinkThreshold * 1.3)) * 100)) + "%";
+
+        const now = performance.now();
+        if (diff >= blinkThreshold) {
+          closedFrames++;
+          if (!wasClosed && closedFrames >= 2 && now - lastBlinkTime > 260) {
+            wasClosed = true;
+            lastBlinkTime = now;
+            triggerJump("blink");
+          }
+        } else {
+          closedFrames = 0;
+          wasClosed = false;
+        }
+      }
+
+      function updateGame() {
+        const groundY = canvas.height - 46;
+        detectBlink();
+
+        if (gameState === "playing") {
+          // فيزياء القفز
+          player.vy += 0.68;
+          player.y += player.vy;
+          if (player.y >= groundY - player.size) {
+            player.y = groundY - player.size;
+            player.vy = 0;
+            player.grounded = true;
+          }
+          if (player.blinkAnim > 0) player.blinkAnim--;
+
+          // توليد العقبات
+          spawnTimer--;
+          if (spawnTimer <= 0) {
+            const h = 26 + Math.random() * 24;
+            const w = 22 + Math.random() * 14;
+            obstacles.push({ x: canvas.width + 10, y: groundY - h, w, h, passed: false });
+            spawnTimer = Math.max(46, 92 - Math.floor(speed * 4) + Math.floor(Math.random() * 28));
+          }
+
+          // تحريك العقبات وفحص التصادم
+          for (let i = obstacles.length - 1; i >= 0; i--) {
+            const ob = obstacles[i];
+            ob.x -= speed;
+
+            if (!ob.passed && ob.x + ob.w < player.x) {
+              ob.passed = true;
+              score += 10;
+              scoreEl.textContent = score;
+              speed = Math.min(9.5, speed + 0.12);
+            }
+
+            const hit =
+              player.x + 4 < ob.x + ob.w &&
+              player.x + player.size - 4 > ob.x &&
+              player.y + 4 < ob.y + ob.h &&
+              player.y + player.size - 4 > ob.y;
+
+            if (hit) {
+              spawnParticles(player.x + player.size / 2, player.y + player.size / 2, "#ef4444");
+              gameOver();
+              break;
+            }
+
+            if (ob.x + ob.w < -20) obstacles.splice(i, 1);
+          }
+        }
+
+        // تحديث الجسيمات
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.25;
+          p.life -= 0.04;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // الرسم
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // أرضية
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(0, groundY, canvas.width, 3);
+
+        // الشخصية (عين متحركة تقفز)
+        ctx.save();
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.roundRect(player.x, player.y, player.size, player.size, 10);
+        ctx.fill();
+
+        // بؤبؤ العين داخل الشخصية
+        const eyeClosed = player.blinkAnim > 0;
+        ctx.fillStyle = "#090d16";
+        if (eyeClosed) {
+          ctx.fillRect(player.x + 7, player.y + 16, player.size - 14, 3);
+        } else {
+          ctx.beginPath();
+          ctx.arc(player.x + player.size / 2, player.y + player.size / 2, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(player.x + player.size / 2 + 2, player.y + player.size / 2 - 2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // العقبات
+        obstacles.forEach(ob => {
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath();
+          ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 6);
+          ctx.fill();
+        });
+
+        // الجسيمات
+        particles.forEach(p => {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, 5, 5);
+        });
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(updateGame);
+      }
+
+      btnCam.addEventListener("click", toggleCamera);
+      btnCal.addEventListener("click", () => {
+        blinkThreshold = Math.max(13, baselineDiff * 2.05);
+        beep(880, 0.08);
+        camStateText.textContent = `🎯 تمت المعايرة (${blinkThreshold.toFixed(0)})`;
+      });
+      btnJump.addEventListener("click", () => triggerJump("manual"));
+      canvas.addEventListener("pointerdown", () => triggerJump("manual"));
+      document.addEventListener("keydown", (e) => {
+        if (e.code === "Space") { e.preventDefault(); triggerJump("manual"); }
+      });
+
+      updateGame();
+    })();
+  </script>
+</body>
+</html>
